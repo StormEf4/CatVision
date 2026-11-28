@@ -142,7 +142,9 @@ combination works, and so do mouse buttons: **Middle mouse**, **Mouse 4**
 | Panic: everything off | Everything back to normal |
 
 Want a ready-made set? **Use suggested keys** fills in Ctrl+Alt+V for on/off,
-Ctrl+Alt+1-9 for the nine presets, Ctrl+Alt+0 for panic and a few more. **Clear
+Ctrl+Alt+1-9 for the first nine presets (Night Raid, Storm and Daytime are
+3, 4 and 5), Ctrl+Alt+Shift+1-3 for the last three, Ctrl+Alt+0 for panic
+and a few more. **Clear
 all** removes them again. Everything is also in the tray menu.
 
 <img src="docs/hotkeys.png" width="300" align="right" alt="Hotkeys tab">
@@ -217,7 +219,9 @@ With CatVision on, that is all: everything is automatic.
   doorways, cover and bushes, sized by how dark the darkest quarter of the
   picture is: deep shade or a dark doorway gets up to Shadow boost 30 (at
   How much 30), a sunlit view with only light shadows gets just enough to
-  show them at the night look's level, so there is less glare. It lifts
+  show them at the night look's level, so there is less glare. Turning
+  between sun and shade glides this lift over about a second, like eyes
+  adjusting, instead of snapping. It lifts
   the shadows most and barely moves the bright parts, which Outside detail
   keeps from glaring. It fades out for all-bright,
   washed-out views (snow, sky, thick haze), and while *Cut through haze*
@@ -301,10 +305,15 @@ With CatVision on, that is all: everything is automatic.
   the fade as it goes, so you can see in the room again as soon as the
   white has gone (about a second sooner than waiting as for a flash). This
   works with a HUD drawn over the white and a vignette darkening its
-  corners too. Lightning, muzzle flashes and strobes light the view and
-  snap straight back off, so they still wait (see below).
+  corners too.
+- **After a lightning stroke:** once the view it lit has been back as it was
+  for 0.7 seconds, it brightens back at the new-view pace: about a second
+  dark in all instead of about two. Lightning that keeps striking (another
+  stroke within two seconds), strobes and lights left on for more than
+  about half a second still wait the usual way, so storms don't pump.
 - **No pumping:** apart from turning into a new, darker view (or back to the
-  one you just looked away from, or a flashbang fading), it only brightens
+  one you just looked away from, a flashbang fading, or a lone lightning
+  stroke over), it only brightens
   once a scene has stayed dark for a moment, so flickering lights, muzzle
   flashes and lightning don't make the picture bounce. When it measures
   twice as often (see How it stays safe), a brighter copy only counts once
@@ -483,6 +492,9 @@ screenshot route; otherwise). Neither opens, reads or changes the game.
 | --- | --- |
 | Gentle Boost | Games that are only slightly too dark (the softest lift) |
 | Moderate Boost | Games that are just a little too dark |
+| Night Raid | Night raids and dark ruins: shadows clearly readable, lamps and the moon kept from blooming |
+| Storm | Night storms: a strong lift with the brightest tones held down, so lightning is less blinding |
+| Daytime | Daylight raids: opens up shade and interiors without adding glare to sunlit ground and sky |
 | Dark Areas | Everyday choice: dark rooms, caves, night |
 | Pitch Black | Nearly black areas (looks washed out, but you'll see) |
 | Night Vision | Like night-vision goggles: deep green shadows, pale highlights, no blinding bloom |

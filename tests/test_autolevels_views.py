@@ -17,7 +17,7 @@ from unittest import mock
 
 from catvision import autolevels
 from catvision.autolevels import (ALTERNATE_HOLD_S, BURST_QUICK_S, BURST_S, CEILING_RUSH,
-                                  CEILING_STEP, DEAD_ZONE, FADER_HZ, FLASH_RATIO, INTERVAL_QUICK_S,
+                                  CEILING_STEP, DEAD_ZONE, FADER_HZ, FLASH_OVER_S, FLASH_RATIO, INTERVAL_QUICK_S,
                                   INTERVAL_S, QUICK_CAPTURE_MS, RETURN_HOLD_S, RUSH_S,
                                   SETTLE_FAST_S, SETTLE_S, STEADY_RATIO, THUMB_H, THUMB_W, VIEW_LAYOUT,
                                   VIEW_SPREAD, VIEW_STEADY_S, Controller, Measurement,
@@ -736,18 +736,24 @@ class WhiteOutTests(unittest.TestCase):
                 self.assertTrue(all(b >= a - 1e-9 for a, b in zip(lows[low:], lows[low + 1:])),
                                 (hz, phase))
 
-    def test_a_white_out_that_snaps_back_still_waits(self):
-        # Lightning (or a strobe) whiting the screen out and snapping off
-        # may come again: it waits like any other flash.
-        # (Back once the last white picture seen is SETTLE_S old, as before.)
+    def test_a_white_out_that_snaps_back_waits_until_the_view_is_back(self):
+        # Lightning whiting the screen out and snapping off (one stroke, or
+        # one flickering for half a second) may flicker again: it waits
+        # until the view has been back FLASH_OVER_S (1.22 waited until the
+        # last white picture was SETTLE_S old), and never brightens while
+        # the white still comes and goes.
         target = _settled("room")
-        for scene_at in (lambda t: "white" if t < 0.3 else "room",
-                         lambda t: "white" if t % 0.25 < 0.1 and t < 0.6 else "room"):
+        for scene_at, last_white in ((lambda t: "white" if t < 0.3 else "room", 0.3),
+                                     (lambda t: "white" if t % 0.25 < 0.1 and t < 0.6
+                                      else "room", 0.6)):
             for phase in (0.01, 0.07, 0.13, 0.19):
                 frames = _simulate(scene_at, 4.0, "room", phase=phase)
                 dimmed = next(t for t, _o, want in frames if want < target - 5.0)
                 back = next(t for t, _o, want in frames if t > dimmed and want > target - 1.0)
-                self.assertGreater(back, SETTLE_S + 0.2, phase)
+                self.assertGreater(back, FLASH_OVER_S + 0.3, phase)
+                self.assertLess(back, SETTLE_S + 0.7, phase)
+                self.assertTrue(all(want < target - 5.0 for t, _o, want in frames
+                                    if dimmed <= t <= last_white), phase)
 
 
 # Game-like pictures: a HUD drawn over every view, the same in each (a

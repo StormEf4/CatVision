@@ -739,13 +739,40 @@ class ThermalTests(unittest.TestCase):
 class PresetCleanupTests(unittest.TestCase):
     def test_only_the_kept_presets_remain(self):
         self.assertEqual([p.name for p in BUILTIN_PRESETS], [
-            "Gentle Boost", "Moderate Boost", "Dark Areas", "Pitch Black", "Night Vision",
+            "Gentle Boost", "Moderate Boost", "Night Raid", "Storm", "Daytime",
+            "Dark Areas", "Pitch Black", "Night Vision",
             "Night Vision (Blue)",
             "Fog & Haze Cutter", "Vivid Pop", "Glare Guard"])
         for key in ("deuteranopia", "protanopia", "tritanopia"):
             self.assertNotIn(key, curves.COLOR_FILTERS)
         for key in ("night_vision_red", "night_vision_grey", "thermal", "grayscale", "amber", "ice"):
             self.assertIn(key, curves.COLOR_FILTERS)          # filters kept
+
+    def test_scenario_presets_suit_their_scenes(self):
+        """1.23: Night Raid, Storm and Daytime, right after the boosts (so
+        the suggested hotkeys give them Ctrl+Alt+3, 4 and 5)."""
+        from catvision.hotkeys import suggested_hotkeys
+        from catvision.presets import builtin_by_name
+        keys = suggested_hotkeys()
+        for n, name in enumerate(("Night Raid", "Storm", "Daytime"), start=3):
+            self.assertEqual(keys["preset:" + name], f"Ctrl+Alt+{n}")
+
+        def out(s, level):
+            return curves.build_ramp(s)[1][level] / 65535
+
+        raid, storm, day = (builtin_by_name(n).settings for n in ("Night Raid", "Storm", "Daytime"))
+        dark = builtin_by_name("Dark Areas").settings
+        # Night Raid shows the night's shadows brighter than Dark Areas,
+        # without lifting the lamps any higher.
+        self.assertGreater(out(raid, 20), out(dark, 20))
+        self.assertLessEqual(out(raid, 250), out(dark, 250) + 1e-9)
+        # Storm holds lightning's whites down further than either, and
+        # still shows the darkest shadows brighter than Dark Areas.
+        self.assertLess(out(storm, 255), min(out(raid, 255), out(dark, 255)) - 0.1)
+        self.assertGreater(out(storm, 6), out(dark, 6))
+        # Daytime opens the shade but adds no glare to the brightest tones.
+        self.assertGreater(out(day, 40), 40 / 255)
+        self.assertLessEqual(out(day, 255), 0.86)
 
     def test_moderate_boost_keeps_the_old_gentle_values(self):
         """1.21.0: Moderate Boost took Gentle Boost's old values and Gentle

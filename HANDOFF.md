@@ -9,8 +9,9 @@ test and build workflow are in `CLAUDE.md`; the user manual is `README.md`.
   - All work is on branch **`claude/beautiful-gates-rbuyej`**, which is also
     the repository's default branch. There are no other branches and no open
     PRs.
-- **Latest version: 1.22.0** (Auto mode: quicker lamps and lasting
-  lightning, 240 Hz fades, a daylight lift keyed to the shadows).
+- **Latest version: 1.23.0** (Auto mode: quicker recovery after a lone
+  lightning stroke, a gentle glide for the daylight lift between sun and
+  shade; new Night Raid, Storm and Daytime presets).
   - Download: the GitHub release `latest-build`
     (`https://github.com/StormEf4/CatVision/releases/download/latest-build/CatVision.exe`).
   - Windows CI is green, and the self-test reports no errors on the source
@@ -35,9 +36,11 @@ test and build workflow are in `CLAUDE.md`; the user manual is `README.md`.
 - **Working style:** short iterations, an exe after every green build, and
   time-boxed agent rounds when they ask for them.
 
-## What the app does now (1.22.0)
+## What the app does now (1.23.0)
 
-- **Presets:** Gentle Boost, Moderate Boost, Dark Areas, Night Vision, Pitch Black and others.
+- **Presets:** Gentle Boost, Moderate Boost, Night Raid, Storm, Daytime,
+  Dark Areas, Pitch Black, Night Vision and others. Suggested hotkeys:
+  Ctrl+Alt+1-9 for the first nine, Ctrl+Alt+Shift+1-3 after that.
   - Tune sliders: Shadow boost, Exposure, Gamma, Contrast, Brightness and so
     on.
   - Colour filters, plus the user's own filters.
@@ -64,6 +67,21 @@ test and build workflow are in `CLAUDE.md`; the user manual is `README.md`.
     picture `LASTING_S` (0.06 s) later still calls for the same goal, the
     rest of the fade runs at the new-view pace with the normal `CEILING`
     (not `CEILING_RUSH`). Flicker and storms are unchanged.
+  - **After a flash** (1.23, `_flash_over`): once the view the flash lit
+    has been back as it was (key within STEADY_RATIO, layout like the
+    settled view) for `FLASH_OVER_S` (0.7 s), after a flash no longer than
+    `FLASH_LONG_S` (0.6 s), it is followed back at the new-view pace. On
+    real night-storm frames a lone stroke is dark about 1.1 s instead of
+    1.95 s. Anti-pump: the hold outlasts a strobe's 0.6 s dark spells, a
+    second stroke within ALTERNATE_S of the recovery starts the usual
+    4 s alternate hold, and lights left on longer still wait.
+  - **Daylight glide** (1.23, `AUTO_DAY_GLIDE_S`, `_in_daylight`): moves
+    that stay within the daylight lift (0 to 30 points) never use the
+    new-view, lasting-light or flash paces: a spring of at least 0.3 s with
+    the normal ceiling. On real frames sun↔shade turns take about 1 s with
+    steps of at most 0.34 L* per 1/120 s (were 0.2 s and 2.9 L*). The
+    amounts are unchanged: the shift keeps shadows shown at about 23-26 L*
+    in both sun and shade.
   - **Fader rate:** up to 240 Hz (`FADER_MAX_HZ`), with view-rise steps
     counted at no more than 120 a second (`CEILING_STEP_HZ`), so speeds are
     the same and a 240 Hz screen gets half-size steps. If a step costs over
@@ -108,19 +126,25 @@ test and build workflow are in `CLAUDE.md`; the user manual is `README.md`.
 | 1.20.1 | Auto on/off glide; preset sliders greyed out in Auto. |
 | 1.20.2 | **Menu and inventory detection removed.** The user found the fade to normal in menus too jarring. Do not re-add it unless they ask. |
 | 1.21.0 | New **Moderate Boost** preset (the old Gentle Boost values: SB 40, Exposure 6, Anti-glare 100, Gamma 1.1), right after Gentle Boost. Gentle Boost softened to SB 23, Exposure 3.5, Gamma 1.05: about 40% less shadow lift. |
+| 1.23.0 | Auto mode: a lone lightning stroke recovers in about 1.1 s (was 1.95 s); daylight lift changes between sun and shade glide over about 1 s in small steps. New Night Raid, Storm and Daytime presets (Ctrl+Alt+3-5 in the suggested keys). Tuned on 107 players' in-game Arc Raiders screenshots. |
 | 1.22.0 | Auto mode: lights that stay on dim at the new-view pace (lamp 0.55→0.39 s, night dark→light 0.46→0.31 s, light on 0.31→0.22 s on the synthetic bench); 240 Hz fader with a slow-PC guard; daylight lift keyed to the darkest quarter (sunlit view 25→10 points, p95 glare −3 L*). |
 
 ## Known limits and possible next steps
 
-- **Recovery after lightning:** after a flash the picture stays dimmed for
-  about 1.75 s before it brightens again. That is the anti-pump design
-  (a test enforces it); shortening it is a possible next step, but it
-  risks pumping in storms.
-- **Day lift follows the view:** because it is keyed to the shadows,
-  panning between sun and shade now moves the lift (about 10 to 30 points)
-  where 1.21 held it at about 25-30. Watch for user feedback on that.
+- **Lightning in storms:** a lone stroke now recovers in about 1.1 s, but
+  strokes within about 2 s of each other still wait the old way (about
+  1.9 s after the last). Watch for feedback on stormy nights.
+- **Day lift follows the view:** panning between sun and shade moves the
+  lift (about 7 to 30 points on real frames), now as a 1 s glide. If it
+  still feels like breathing, narrowing the range is the next lever (it
+  costs some shadow readability in sunlit views).
 - **Glances:** a quick glance at daylight dims in the larger view-change steps
   (about 2.9 L*). That was a deliberate trade for less glare.
+- **Real frames (1.23):** player screenshots from the Steam community page
+  for Arc Raiders, read through the Claude desktop app's built-in browser
+  (the cloud container's network blocks Steam). Night, storm/lightning,
+  lamp-lit, sun, shade and interior frames with the HUD; posed photo-mode
+  shots and menus left out. Kept local only, never committed.
 - **Evaluation tooling is not in the repository:** the old scripts and
   screenshots lived in `dist/work`, which is gitignored and gone. 1.22 was
   measured on a synthetic bench (game-like 96x54 frames with noise, camera

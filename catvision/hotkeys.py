@@ -287,11 +287,13 @@ def default_hotkeys() -> dict[str, str]:
 def suggested_hotkeys() -> dict[str, str]:
     """A ready-made set the user can apply with one click (Hotkeys tab):
     every action, plus an on/off toggle for each built-in preset
-    (Ctrl+Alt+1, 2, 3, ... in list order)."""
+    (Ctrl+Alt+1, 2, 3, ... in list order, then Ctrl+Alt+Shift+1, 2, ...
+    after the ninth)."""
     from .presets import BUILTIN_PRESETS
     keys = dict(_SUGGESTED_KEYS)
-    for n, preset in enumerate(BUILTIN_PRESETS[:9], start=1):
-        keys[f"preset:{preset.name}"] = f"Ctrl+Alt+{n}"
+    for n, preset in enumerate(BUILTIN_PRESETS[:18], start=1):
+        keys[f"preset:{preset.name}"] = (f"Ctrl+Alt+{n}" if n <= 9
+                                         else f"Ctrl+Alt+Shift+{n - 9}")
     return keys
 
 

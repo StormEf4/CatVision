@@ -339,3 +339,103 @@ class DaylightLiftTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _strokes(*strokes):
+    return lambda t: "lit" if any(s <= t < s + d for s, d in strokes) else "room"
+
+
+def _dark_until(frames):
+    """When the offset was last more than a point below where it began."""
+    start = frames[0][1]
+    return max((t for t, off, _w in frames if off < start - 1.0), default=None)
+
+
+class FlashRecoveryTests(unittest.TestCase):
+    """After a lone flash (a lightning stroke, an explosion) the view is
+    followed again once it has been back FLASH_OVER_S, at the new-view
+    pace, instead of waiting out SETTLE_S and CALM_S."""
+
+    def test_a_lone_stroke_is_followed_back_in_about_a_second(self):
+        for phase in (0.0, 0.03, 0.07, 0.11):
+            with self.subTest(phase=phase):
+                now, _c = _run(_strokes((0.5, 0.15)), 4.0, "room", phase=phase)
+                with mock.patch.object(Controller, "_flash_over", return_value=None):
+                    before, _c = _run(_strokes((0.5, 0.15)), 4.0, "room", phase=phase)
+                self.assertLess(min(o for _t, o, _w in now), now[0][1] - 10.0)   # it did dim
+                self.assertLess(_dark_until(now), 0.65 + 1.4)
+                self.assertLess(_dark_until(now), _dark_until(before) - 0.5)
+                # Never brighter than before the flash.
+                self.assertLessEqual(max(o for _t, o, _w in now), now[0][1] + 1e-9)
+
+    def test_a_light_left_on_longer_still_waits(self):
+        # On for longer than FLASH_LONG_S: a light, not a flash.
+        for phase in (0.0, 0.07):
+            with self.subTest(phase=phase):
+                now, _c = _run(_strokes((0.5, 0.8)), 5.0, "room", phase=phase)
+                with mock.patch.object(Controller, "_flash_over", return_value=None):
+                    before, _c = _run(_strokes((0.5, 0.8)), 5.0, "room", phase=phase)
+                self.assertEqual([o for _t, o, _w in now], [o for _t, o, _w in before])
+
+    def test_strokes_coming_again_soon_wait_the_usual_way(self):
+        # A storm: once a stroke has been followed back, another within
+        # ALTERNATE_S makes the next ones wait out SETTLE_S as before.
+        storm = _strokes((0.5, 0.15), (1.9, 0.15), (2.9, 0.15))
+        for phase in (0.0, 0.03, 0.11):
+            with self.subTest(phase=phase):
+                now, _c = _run(storm, 6.0, "room", phase=phase)
+                with mock.patch.object(Controller, "_flash_over", return_value=None):
+                    before, _c = _run(storm, 6.0, "room", phase=phase)
+                self.assertAlmostEqual(_dark_until(now), _dark_until(before), delta=0.05)
+                self.assertGreater(_dark_until(now), 3.05 + al.SETTLE_S)
+
+    def test_a_strobe_still_never_brightens_between_flashes(self):
+        self.assertGreater(al.FLASH_OVER_S, 0.6)          # its dark spells: 0.6 s
+        strobe = lambda t: "lit" if t % 0.8 < 0.2 else "room"   # noqa: E731
+        for phase in (0.0, 0.05):
+            with self.subTest(phase=phase):
+                frames, _c = _run(strobe, 6.0, "room", phase=phase)
+                later = [o for t, o, _w in frames if t > 0.6]
+                self.assertLess(max(later) - min(later), 1.0)
+
+
+class DaylightGlideTests(unittest.TestCase):
+    """Turning between sun and shade moves the daylight lift (it follows the
+    shadows): a gentle glide of about a second each way, in a normal fade's
+    small steps, never the new-view pace (see AUTO_DAY_GLIDE_S)."""
+    SHADE, SUN = "hud fade 0.15", "hud fade 0.4"
+
+    def _steps(self, frames):
+        return [abs(b - a) / al.auto_pace(min(a, b)) * al.AUTO_PACE_POINT
+                for (_t, a, _w), (_t2, b, _w2) in zip(frames, frames[1:])]
+
+    def test_sun_and_shade_glide_both_ways(self):
+        for start, end in ((self.SHADE, self.SUN), (self.SUN, self.SHADE)):
+            for phase in (0.0, 0.03, 0.07):
+                with self.subTest(start=start, phase=phase):
+                    frames, _c = _run(lambda t, e=end: e, 3.0, start, phase=phase)
+                    with mock.patch.object(Controller, "_in_daylight", return_value=False):
+                        before, _c = _run(lambda t, e=end: e, 3.0, start, phase=phase)
+                    self.assertGreater(abs(frames[-1][1] - frames[0][1]), 15.0)
+                    self.assertAlmostEqual(frames[-1][1], before[-1][1], delta=0.5)
+                    self.assertGreater(_there(frames, 0.5), 0.6)
+                    # (Back into the shade it first waits to be sure, as
+                    # any brightening does unless the view changed.)
+                    self.assertLess(_there(frames, 0.5), 1.4 if end == self.SUN else 2.2)
+                    # Small, even steps: a normal fade's (about a third of
+                    # an L* per 1/120 s here), well under the old pace's.
+                    self.assertLess(max(self._steps(frames)), 0.5)
+                    self.assertLessEqual(max(self._steps(frames)), max(self._steps(before)) + 1e-9)
+                    offs = [o for _t, o, _w in frames]
+                    up = offs[-1] > offs[0]
+                    self.assertTrue(all((b >= a - 1e-9) if up else (b <= a + 1e-9)
+                                        for a, b in zip(offs, offs[1:])))
+
+    def test_night_to_day_and_flashes_are_unchanged(self):
+        for start, scene_at in (("room", lambda t: "day"), ("hud room", lambda t: "hud day"),
+                                ("room", _strokes((0.5, 0.15)))):
+            with self.subTest(start=start):
+                frames, _c = _run(scene_at, 3.0, start)
+                with mock.patch.object(Controller, "_in_daylight", return_value=False):
+                    before, _c = _run(scene_at, 3.0, start)
+                self.assertEqual([o for _t, o, _w in frames], [o for _t, o, _w in before])

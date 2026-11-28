@@ -36,6 +36,28 @@ BUILTIN_PRESETS: list[Preset] = [
         "A light lift for games that are just a bit too dark.",
         Settings(shadow_boost=40, exposure=6, anti_glare=100, gamma=1.1),
     ),
+    # Scenario looks (1.23), tuned on players' Arc Raiders screenshots: give
+    # each a hotkey to switch as the raid changes.
+    Preset(
+        "Night Raid",
+        "Night raids and dark ruins: shadows clearly readable, lamps and the "
+        "moon kept from blooming.",
+        Settings(shadow_boost=72, exposure=5, anti_glare=100, black_floor=0.02, contrast=1.25,
+                 white_cap=0.9, highlight_room=HIGHLIGHT_ROOM),
+    ),
+    Preset(
+        "Storm",
+        "Night storms: a strong lift with the brightest tones held down, so "
+        "lightning flashes are less blinding.",
+        Settings(shadow_boost=70, exposure=4, anti_glare=100, black_floor=0.02, contrast=1.25,
+                 white_cap=0.78, highlight_room=60.0),
+    ),
+    Preset(
+        "Daytime",
+        "Daylight raids: opens up shade and building interiors without adding "
+        "glare to sunlit ground and sky.",
+        Settings(shadow_boost=35, brightness=0.94, white_cap=0.85, highlight_room=HIGHLIGHT_ROOM),
+    ),
     Preset(
         "Dark Areas",
         "Opens up dark rooms, caves and night scenes. A good everyday choice.",
