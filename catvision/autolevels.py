@@ -172,6 +172,14 @@ RETURN_HOLD_S = 0.6             # back this long (the dark spells running past w
 RETURN_LAYOUT = 0.8             # ...laid out this much like the settled view (the same view)
 ALTERNATE_S = 2.0               # a brighter view back this soon after = turning back and forth...
 ALTERNATE_HOLD_S = 4.0          # ...so new views wait the usual way until that stops this long
+# Back after a flash (a lone lightning stroke, an explosion, a flare going
+# off): the view it lit is back as it was, so it brightens back at the
+# new-view pace instead of waiting out SETTLE_S and CALM_S (about 1.9 s
+# dark on real night-storm frames, now about 1 s).  A storm or a strobe
+# still waits: the hold outlasts a strobe's dark spells, and a second flash
+# soon after (ALTERNATE_S) makes later ones wait the usual way.
+FLASH_OVER_S = 0.7              # the view back this long (a strobe's dark spells are shorter)...
+FLASH_LONG_S = 0.6              # ...after a flash no longer than this (longer: a light was on)
 RISE_VIEW_S = 0.15              # a new darker view is caught up with quicker still (too dark
                                 # hides far more than a moment too bright, and the view
                                 # change hides the fade)...
@@ -949,6 +957,15 @@ AUTO_DAY_STOPS = 1.0
 # the last AUTO_DAY_TOP_STOPS before the tone-down starts, so the two meet.
 AUTO_DAY_TOP_STOPS = 0.5
 AUTO_DAY_HAZE = 20.0            # haze cut or band points that take the daylight lift off fully
+# The daylight lift follows the shadows, so turning between sun and shade
+# moves it (on real daytime frames from about 7 to 30 points: the shadows
+# are shown about as bright either way).  Moves that stay within it (from
+# a daylight look to another) glide in about a second each way (a spring
+# of at least AUTO_DAY_GLIDE_S), with the normal fades' small steps, instead
+# of the new-view or lasting-light pace (0.2 s, steps up to 2.9 L*), like
+# eyes adjusting.
+# Into or out of the night lift, and flashes, are unchanged.
+AUTO_DAY_GLIDE_S = 0.3
 # Toning a bright scene down: each point takes this much off Brightness
 # (overall gain), down to AUTO_TONE_FLOOR, with just enough Shadow boost to
 # keep the slope at black where it was: the glare (highlights) comes down,
@@ -1213,6 +1230,7 @@ class Controller:
     _unconfirmed_view: bool = False                # (and it is a different view: see VIEW_CONFIRM_S)
     _fall_at: float | None = None                  # when the last fade down began (see LASTING_S)
     _rush_light: bool = False                      # the fast fade is for a lasting light, not a flash
+    _day_glide: bool = False                       # auto mode: a move within the daylight lift
 
     def _goal(self, key: float, strength: float, target: float, dim: bool,
               shadows: float | None = None) -> float:
@@ -1361,6 +1379,8 @@ class Controller:
             view_key = self._back_to_settled_view(now, m)
         if view_key is None:
             view_key = fade_key
+        if view_key is None:
+            view_key = self._flash_over(now, m)
         if view_key is not None and (early is None or view_key < early):
             # Turned or ran into a darker view, or back to the one it was
             # settled in after a quick look out (or a white-out fading back
@@ -1434,8 +1454,14 @@ class Controller:
                 self._view_rise = True
                 # (Bigger steps only for a view that changed all over.)
                 self._cut_at = now if new_dark is not None and early == new_dark else -1e9
+            # Auto mode: from one daylight look to another, a gentle glide
+            # (see AUTO_DAY_GLIDE_S).
+            day = self._in_daylight(want, strength)
+            if day:
+                self._cut_at = -1e9
+            self._day_glide = day
             self.want = want
-            rush = (flash or brighter or leaving) and want < self.offset
+            rush = (flash or brighter or leaving) and want < self.offset and not day
             # A new view (or a fade for one that keeps getting brighter)
             # fades at the speed limit from the start: see RUSH_VIEW_S.  Set
             # before rush, so the fader thread never pairs a new fast fade
@@ -1447,8 +1473,8 @@ class Controller:
                 self._cut_at = now
             self.rush = rush
             self._estimate = halfway
-        if not (self.rush and self._rush_view) and self._lasting_light(now, m, strength, target,
-                                                                     dim):
+        if (not (self.rush and self._rush_view) and not self._day_glide
+                and self._lasting_light(now, m, strength, target, dim)):
             # A light that came on and stayed: the rest of the fade down at
             # the new-view pace (see LASTING_S).  A light that isn't a flash
             # keeps the normal fades' speed ceiling (CEILING: steps as small
@@ -1459,6 +1485,14 @@ class Controller:
             self._rush_light = not self.rush
             self._rush_view = True
             self.rush = True
+
+    def _in_daylight(self, want: float, strength: float) -> bool:
+        """Auto mode: the display is in (or heading to) a daylight look and
+        ``want`` is one too: no lift beyond the daylight lift, no tone-down."""
+        if not self.standalone:
+            return False
+        top = auto_day_lift(strength) + 0.5
+        return all(-0.5 <= x <= top for x in (want, self.want, self.offset))
 
     def _lasting_light(self, now: float, m: Measurement, strength: float, target: float,
                        dim: bool) -> bool:
@@ -1641,6 +1675,30 @@ class Controller:
             return None
         return key
 
+    def _flash_over(self, now: float, m: Measurement) -> float | None:
+        """Back in the settled view after a short flash (see FLASH_OVER_S):
+        a brighter picture came after the settled stretch, the stretch since
+        began no more than FLASH_LONG_S after it and has lasted FLASH_OVER_S,
+        and its newest two pictures are alike, as dark as the settled view
+        and laid out like it (the flash is over, not a light left on or
+        another view).  The brightness to steer by now (never boosting more
+        than the settled view had).  None otherwise."""
+        ref, stretch = self._settled, self._stretch
+        if ref is None or len(stretch) < 2 or now < self._alternate_until:
+            return None
+        _since, until, seen = ref
+        start = stretch[0][0]
+        if (self._jump_at <= until or start <= until or start - until > FLASH_LONG_S
+                or _apart(stretch[0], (now, m)) < FLASH_OVER_S):
+            return None
+        prev = stretch[-2][1]
+        if max(seen.key, m.key) > min(seen.key, m.key) * STEADY_RATIO:
+            return None
+        alike, layout = view_spread(prev, m), view_layout(seen, m)
+        if alike is None or alike >= VIEW_SPREAD or layout is None or layout < RETURN_LAYOUT:
+            return None
+        return max(prev.key, m.key, seen.key)
+
     def _fading_back(self, now: float, m: Measurement) -> float | None:
         """A white-out (see WHITE_OUT) that lasted WHITE_OUT_S fading back
         to the settled view it hit: m is no brighter than the picture before
@@ -1729,6 +1787,7 @@ class Controller:
         self._away = self._fade_from = self._white = None
         self._fade, self._fading = 0.0, False
         self._view_rise = False     # back to the preset at the usual pace
+        self._day_glide = False
 
     def advance(self, dt: float, speed: float = 1.0, frame: float | None = None) -> float:
         """``frame``: how often this display is really updated, when that is
@@ -1918,12 +1977,18 @@ class Controller:
                 # Turned into a darker view (see observe): the player needs
                 # to see in there now, and a view change hides the fade.
                 tau, vmax = RISE_VIEW_S, MAX_RISE_VIEW
+            if self._day_glide:
+                # (Never quicker, and in a normal fade's steps: see
+                # AUTO_DAY_GLIDE_S.)
+                tau, vmax, per_update = max(tau, AUTO_DAY_GLIDE_S), min(vmax, MAX_RISE_FAST), False
         elif self.rush:
             tau = RUSH_VIEW_S if self._rush_view else RUSH_S
             vmax, per_update = MAX_RUSH, False
             light = self._rush_light
         else:
             tau, vmax, per_update = FALL_S, MAX_FALL, False
+            if self._day_glide:
+                tau = max(tau, AUTO_DAY_GLIDE_S)
         if gap > 0 or not self.rush:
             light = False
         cut = self._cut_open()
